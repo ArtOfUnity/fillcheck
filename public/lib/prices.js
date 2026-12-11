@@ -52,7 +52,10 @@ export class PriceBook {
   async pools(mint) {
     if (this.topPool.has(mint)) return this.topPool.get(mint);
     const j = await this.call(`onchain/networks/solana/tokens/${mint}/pools`, { page: '1' });
-    const list = (j?.data || []).map((d) => d.attributes?.address).filter(Boolean).slice(0, 3);
+    const list = (j?.data || []).filter((d) => d.attributes?.address).map((d) => ({
+      address: d.attributes.address,
+      created: d.attributes.pool_created_at ? Date.parse(d.attributes.pool_created_at) / 1000 : 0,
+    }));
     this.topPool.set(mint, list);
     return list;
   }
@@ -74,8 +77,10 @@ export class PriceBook {
     }
     // Token OHLCV follows today's most liquid pool, which may be younger than the trade.
     // Fall back to the token's top pools one by one (Demo keys always use this route).
-    for (const pool of await this.pools(mint)) {
-      const c = await this.poolChunk(pool, mint, before);
+    // Only pools that already existed at the trade, best first, at most three tries.
+    const older = (await this.pools(mint)).filter((p) => !p.created || p.created < before).slice(0, 3);
+    for (const pool of older) {
+      const c = await this.poolChunk(pool.address, mint, before);
       if (c.candles.length) return c;
     }
     return { before, candles: [], complete: true };
