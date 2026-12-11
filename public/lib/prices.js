@@ -4,6 +4,11 @@ import { arrivalPrice, chunkCovers, tradeMinute, SOL_MINT } from './analyze.js';
 
 const LIMIT = 1000;
 
+function toChunk(j, before) {
+  const candles = (j?.data?.attributes?.ohlcv_list || []).map((c) => c.map(Number)).sort((a, b) => a[0] - b[0]);
+  return { before, candles, complete: candles.length < LIMIT };
+}
+
 async function pool(items, n, fn) {
   const out = []; let i = 0;
   const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
@@ -18,7 +23,7 @@ export class PriceBook {
   constructor(cg, mode = 'token') {
     this.cg = cg; this.mode = mode;
     this.chunks = new Map(); // mint -> [chunk]
-    this.topPool = new Map(); // mint -> pool address (pool mode)
+    this.topPool = new Map(); // mint -> [pool addresses]
     this.info = {};           // mint -> {symbol, name, image, reserveUsd, priceUsd, coingeckoId}
     this.calls = 0;
   }
@@ -43,29 +48,37 @@ export class PriceBook {
     }
   }
 
-  async resolvePool(mint) {
+  /** Top pools for a token (CoinGecko order: volume and liquidity). Cached. */
+  async pools(mint) {
     if (this.topPool.has(mint)) return this.topPool.get(mint);
     const j = await this.call(`onchain/networks/solana/tokens/${mint}/pools`, { page: '1' });
-    const addr = j?.data?.[0]?.attributes?.address || null;
-    this.topPool.set(mint, addr);
-    return addr;
+    const list = (j?.data || []).map((d) => d.attributes?.address).filter(Boolean).slice(0, 3);
+    this.topPool.set(mint, list);
+    return list;
+  }
+
+  async poolChunk(pool, mint, before) {
+    const j = await this.call(`onchain/networks/solana/pools/${pool}/ohlcv/minute`, {
+      aggregate: '1', before_timestamp: String(before), limit: String(LIMIT), currency: 'usd', token: mint,
+    });
+    return toChunk(j, before);
   }
 
   async fetchChunk(mint, before) {
-    let j;
-    if (this.mode === 'pool') {
-      const p = await this.resolvePool(mint);
-      if (!p) return { before, candles: [], complete: true };
-      j = await this.call(`onchain/networks/solana/pools/${p}/ohlcv/minute`, {
-        aggregate: '1', before_timestamp: String(before), limit: String(LIMIT), currency: 'usd', token: mint,
-      });
-    } else {
-      j = await this.call(`onchain/networks/solana/tokens/${mint}/ohlcv/minute`, {
+    if (this.mode === 'token') {
+      const j = await this.call(`onchain/networks/solana/tokens/${mint}/ohlcv/minute`, {
         aggregate: '1', before_timestamp: String(before), limit: String(LIMIT), currency: 'usd', include_inactive_source: 'true',
       });
+      const c = toChunk(j, before);
+      if (c.candles.length) return c;
     }
-    const candles = (j?.data?.attributes?.ohlcv_list || []).map((c) => c.map(Number)).sort((a, b) => a[0] - b[0]);
-    return { before, candles, complete: candles.length < LIMIT };
+    // Token OHLCV follows today's most liquid pool, which may be younger than the trade.
+    // Fall back to the token's top pools one by one (Demo keys always use this route).
+    for (const pool of await this.pools(mint)) {
+      const c = await this.poolChunk(pool, mint, before);
+      if (c.candles.length) return c;
+    }
+    return { before, candles: [], complete: true };
   }
 
   /** needs: [{mint, blockTime}] */
@@ -83,7 +96,7 @@ export class PriceBook {
       this.chunks.set(mint, chunks);
       const sorted = [...new Set(times)].sort((a, b) => b - a);
       for (const t of sorted) {
-        if (chunks.some((c) => chunkCovers(c, t))) continue;
+        if (chunks.some((c) => chunkCovers(c, t) && arrivalPrice(c.candles, t))) continue;
         chunks.push(await this.fetchChunk(mint, tradeMinute(t)));
       }
       done += 1; onProgress(done, byMint.size);
@@ -91,7 +104,11 @@ export class PriceBook {
   }
 
   priceOf(mint, blockTime) {
-    const c = (this.chunks.get(mint) || []).find((ch) => chunkCovers(ch, blockTime));
-    return c ? arrivalPrice(c.candles, blockTime) : null;
+    for (const ch of this.chunks.get(mint) || []) {
+      if (!chunkCovers(ch, blockTime)) continue;
+      const p = arrivalPrice(ch.candles, blockTime);
+      if (p) return p;
+    }
+    return null;
   }
 }

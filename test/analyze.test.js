@@ -120,3 +120,20 @@ test('PriceBook fetches few chunks and prices every trade (token mode and pool m
     assert.equal(book.info[F.SOL].symbol, 'SOL');
   }
 });
+
+test('PriceBook falls back to older pools when the token chart has no history that far back', async () => {
+  const young = T - 86400; // today's top pool only exists since yesterday
+  const cg = async (path, q) => {
+    if (path.includes('/multi/')) return { data: [] };
+    if (path.endsWith('/pools')) return { data: [{ attributes: { address: 'YoungPool' } }, { attributes: { address: 'OldPool' } }] };
+    const before = Number(q.before_timestamp);
+    const isOld = path.includes('OldPool');
+    const all = F.candles(() => (isOld ? 50 : 60), before, Number(q.limit)).filter((c) => isOld || c[0] >= young);
+    return { data: { attributes: { ohlcv_list: all } } };
+  };
+  const book = new PriceBook(cg, 'token');
+  const old = T - 86400 * 5;
+  await book.load([{ mint: F.SOL, blockTime: T }, { mint: F.SOL, blockTime: old }]);
+  assert.equal(book.priceOf(F.SOL, T).price, 60);
+  assert.equal(book.priceOf(F.SOL, old).price, 50);
+});
