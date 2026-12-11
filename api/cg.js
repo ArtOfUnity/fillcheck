@@ -8,7 +8,7 @@ const ALLOWED = [
   /^onchain\/networks\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}\/ohlcv\/minute$/,
 ];
 const PARAMS = new Set(['aggregate', 'before_timestamp', 'limit', 'currency', 'token', 'page',
-  'include_inactive_source', 'include_empty_intervals']);
+  'include_inactive_source', 'include_empty_intervals', 'sort']);
 
 export function cgConfig(env = process.env) {
   const plan = (env.COINGECKO_PLAN || 'pro').toLowerCase() === 'demo' ? 'demo' : 'pro';

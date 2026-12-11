@@ -1,6 +1,6 @@
 // Loads CoinGecko onchain data needed to price a set of swaps.
 // `cg(path, query)` is injected: in the app it calls our /api/cg proxy, in tests a fixture.
-import { arrivalPrice, chunkCovers, tradeMinute, SOL_MINT } from './analyze.js';
+import { arrivalPrice, chunkCovers, tradeMinute, SOL_MINT, STALE_SEC } from './analyze.js';
 
 const LIMIT = 1000;
 
@@ -51,7 +51,7 @@ export class PriceBook {
   /** Top pools for a token (CoinGecko order: volume and liquidity). Cached. */
   async pools(mint) {
     if (this.topPool.has(mint)) return this.topPool.get(mint);
-    const j = await this.call(`onchain/networks/solana/tokens/${mint}/pools`, { page: '1' });
+    const j = await this.call(`onchain/networks/solana/tokens/${mint}/pools`, { page: '1', sort: 'h24_tx_count_desc' });
     const list = (j?.data || []).filter((d) => d.attributes?.address).map((d) => ({
       address: d.attributes.address,
       created: d.attributes.pool_created_at ? Date.parse(d.attributes.pool_created_at) / 1000 : 0,
@@ -68,22 +68,26 @@ export class PriceBook {
   }
 
   async fetchChunk(mint, before) {
+    const newest = (c) => (c.candles.length ? c.candles[c.candles.length - 1][0] : -Infinity);
+    const fresh = (c) => before - (newest(c) + 60) <= STALE_SEC;
+    let best = { before, candles: [], complete: true };
     if (this.mode === 'token') {
       const j = await this.call(`onchain/networks/solana/tokens/${mint}/ohlcv/minute`, {
         aggregate: '1', before_timestamp: String(before), limit: String(LIMIT), currency: 'usd', include_inactive_source: 'true',
       });
-      const c = toChunk(j, before);
-      if (c.candles.length) return c;
+      best = toChunk(j, before);
+      if (best.candles.length && fresh(best)) return best;
     }
-    // Token OHLCV follows today's most liquid pool, which may be younger than the trade.
-    // Fall back to the token's top pools one by one (Demo keys always use this route).
-    // Only pools that already existed at the trade, best first, at most three tries.
+    // Token OHLCV follows the pool CoinGecko ranks first today. That pool can be younger than
+    // the trade or barely traded. Then try the busiest pools (by 24h trades) that already
+    // existed at the trade, and keep whichever chart is most up to date at the trade minute.
     const older = (await this.pools(mint)).filter((p) => !p.created || p.created < before).slice(0, 3);
     for (const pool of older) {
       const c = await this.poolChunk(pool.address, mint, before);
-      if (c.candles.length) return c;
+      if (newest(c) > newest(best)) best = c;
+      if (fresh(best)) break;
     }
-    return { before, candles: [], complete: true };
+    return best;
   }
 
   /** needs: [{mint, blockTime}] */
