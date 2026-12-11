@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FillCheck: what your Solana swaps really cost</title>
+  <meta name="description" content="Execution-cost report for any Solana wallet. Prices every swap against CoinGecko onchain minute data and totals the hidden slippage, fees and tips." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23191919'/><path d='M8 22 L14 14 L18 18 L24 9' stroke='%23eb6263' stroke-width='3' fill='none' stroke-linecap='round'/></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true">◢</span> FillCheck</div>
+    <a class="cg-attr" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>What did your Solana swaps really cost?</h1>
+      <p class="lede">Your swap screen shows a quote. FillCheck reads what actually landed in your wallet,
+        prices both sides at the CoinGecko onchain market price from the minute <em>before</em> each trade,
+        and totals the gap: slippage, price impact, LP fees, bot fees, priority fees and Jito tips.</p>
+
+      <form id="form" class="query" autocomplete="off">
+        <label class="sr" for="wallet">Solana wallet address</label>
+        <input id="wallet" name="wallet" placeholder="Paste a Solana wallet address" spellcheck="false" required />
+        <button type="button" id="connect" class="secondary">Connect wallet</button>
+        <label class="sr" for="depth">How many recent transactions to scan</label>
+        <select id="depth" name="depth">
+          <option value="100">Last 100 txs</option>
+          <option value="250" selected>Last 250 txs</option>
+          <option value="500">Last 500 txs</option>
+        </select>
+        <button type="submit" id="run">Check my fills</button>
+      </form>
+      <p class="hint">Read-only. Connecting only reads your public address; FillCheck never asks you to sign anything.</p>
+      <div id="status" class="status" role="status" aria-live="polite" hidden>
+        <div class="bar"><span id="barfill"></span></div>
+        <span id="statustext"></span>
+      </div>
+      <div id="error" class="error" role="alert" hidden></div>
+    </section>
+
+    <section id="report" hidden>
+      <p id="headline" class="headline"></p>
+      <div class="tiles" id="tiles"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Execution shortfall per swap (bps of value sold)</h2>
+          <div class="legend"><span class="key cost"></span>Paid more than market <span class="key gain"></span>Beat the market</div>
+        </div>
+        <div id="chart" class="chart"></div>
+        <p class="note">Each dot is one swap. Reference: CoinGecko 1-minute close before the trade's minute. Data by CoinGecko API.</p>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h2>By token liquidity</h2>
+          <p class="sub">Tier of the least liquid token in the swap, from CoinGecko total pool reserves.</p>
+          <div id="bytier"></div>
+        </div>
+        <div class="card">
+          <h2>By venue</h2>
+          <p class="sub">Program the swap went through, read from the transaction.</p>
+          <div id="byvenue"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Every swap</h2>
+          <button id="csv" class="secondary small" type="button">Download CSV</button>
+        </div>
+        <div class="tablewrap"><table id="trades"></table></div>
+        <button id="more" class="secondary small" type="button" hidden></button>
+        <p class="note">Prices: Data by CoinGecko API (onchain token OHLCV). Transactions: Solana mainnet RPC.</p>
+      </div>
+
+      <details class="card" id="skipped"></details>
+
+      <details class="card method">
+        <summary><h2>How the numbers are worked out</h2></summary>
+        <ol>
+          <li><b>What you gave and got.</b> For each transaction, FillCheck takes the wallet's balance change for every token
+            (pre/post token balances) and for SOL (the wallet plus the token accounts it owns, so wrapping SOL and opening
+            token accounts are not counted as trades). A swap is one or more assets out and one or more in.</li>
+          <li><b>Market price before the trade.</b> For every token, the close of the last CoinGecko 1-minute candle that ended
+            before the trade's minute began ("arrival price"). Your own trade cannot move its own reference. If the latest
+            candle is older than 15 minutes, the swap is marked <span class="badge warn">stale ref</span>; older than 24 hours, it is left out.</li>
+          <li><b>Shortfall</b> = USD value sold − USD value received, both at arrival prices. It includes slippage, price impact,
+            pool fees and any fee a bot or front-end took from the swap. A negative number means the fill beat the last minute's price
+            (usually because the market moved during the minute).</li>
+          <li><b>Network fee and Jito tip</b> are read from the transaction (fee paid by the wallet, transfers to Jito tip accounts)
+            and priced in SOL at the same arrival price.</li>
+          <li>Swaps where a token has no CoinGecko price close to the trade are listed under "Not counted", with the reason.</li>
+        </ol>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <span>FillCheck · built for the CoinGecko × Superteam Long Tail hackathon</span>
+    <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
+  </footer>
+  <div id="tip" class="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
