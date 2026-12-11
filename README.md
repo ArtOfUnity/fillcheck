@@ -11,7 +11,7 @@ more a long-tail memecoin costs you to trade than SOL or USDC.
 Built for the CoinGecko × Superteam **Long Tail** hackathon, Trading & Financial Markets track
 (it is the track's "execution-quality report" idea). Built from scratch from 1 Dec 2026.
 
-**Live app:** `<your Vercel URL>` · **Demo video:** `<your video link>`
+**Live app:** https://fillcheck-opal.vercel.app · **Demo video:** `<your video link>`
 
 ![Report](docs/screenshots/1-report.png)
 
@@ -40,8 +40,8 @@ CoinGecko onchain data is the core of every number in the report. All calls go t
 |---|---|
 | `GET /onchain/networks/solana/tokens/{address}/ohlcv/minute` (`include_inactive_source=true`) | 1-minute USD candles from each token's most liquid pool. The close of the last candle **before** the trade's minute is the "arrival price" the fill is measured against. Inactive sources keep dead tokens priceable. |
 | `GET /onchain/networks/solana/tokens/multi/{addresses}` | Symbol, name, logo, current price and `total_reserve_in_usd` (used for the liquidity tiers). |
-| `GET /onchain/networks/solana/tokens/{address}/pools` | Demo-key fallback: finds the top pool for a token. |
-| `GET /onchain/networks/solana/pools/{pool}/ohlcv/minute?token={address}` | Demo-key fallback: the same minute candles, from the top pool. |
+| `GET /onchain/networks/solana/tokens/{address}/pools?sort=h24_tx_count_desc` | Finds the busiest pools for a token, with their creation dates. |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/minute?token={address}` | Fallback reference: if the token chart has no candle within 15 minutes before a trade (for example because today's top pool was created after the trade, or is barely traded), FillCheck tries the busiest pools that already existed at the trade and keeps the most up-to-date one. Demo keys always use this route. |
 
 Calls are batched: one OHLCV request returns up to 1,000 minutes, and FillCheck only asks again for trades outside
 what it already has, so a typical 250-transaction scan needs a few dozen calls. Historic candles are cached by the CDN for a day.

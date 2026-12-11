@@ -125,7 +125,11 @@ test('PriceBook falls back to older pools when the token chart has no history th
   const young = T - 86400; // today's top pool only exists since yesterday
   const cg = async (path, q) => {
     if (path.includes('/multi/')) return { data: [] };
-    if (path.endsWith('/pools')) return { data: [{ attributes: { address: 'YoungPool' } }, { attributes: { address: 'OldPool' } }] };
+    if (path.endsWith('/pools')) return { data: [
+      { attributes: { address: 'YoungPool', pool_created_at: new Date(young * 1000).toISOString() } },
+      { attributes: { address: 'YoungPool2', pool_created_at: new Date(young * 1000).toISOString() } },
+      { attributes: { address: 'YoungPool3', pool_created_at: new Date(young * 1000).toISOString() } },
+      { attributes: { address: 'OldPool', pool_created_at: '2025-01-01T00:00:00Z' } }] };
     const before = Number(q.before_timestamp);
     const isOld = path.includes('OldPool');
     const all = F.candles(() => (isOld ? 50 : 60), before, Number(q.limit)).filter((c) => isOld || c[0] >= young);
@@ -136,4 +140,18 @@ test('PriceBook falls back to older pools when the token chart has no history th
   await book.load([{ mint: F.SOL, blockTime: T }, { mint: F.SOL, blockTime: old }]);
   assert.equal(book.priceOf(F.SOL, T).price, 60);
   assert.equal(book.priceOf(F.SOL, old).price, 50);
+});
+
+test('PriceBook prefers a busier pool when the token chart is stale at the trade', async () => {
+  const cg = async (path, q) => {
+    if (path.includes('/multi/')) return { data: [] };
+    if (path.endsWith('/pools')) return { data: [{ attributes: { address: 'BusyPool', pool_created_at: '2025-01-01T00:00:00Z' } }] };
+    const before = Number(q.before_timestamp);
+    if (path.includes('/tokens/')) return { data: { attributes: { ohlcv_list: [[before - 7200, 1, 1, 1, 70, 1]] } } };
+    return { data: { attributes: { ohlcv_list: F.candles(() => 80, before, Number(q.limit)) } } };
+  };
+  const book = new PriceBook(cg, 'token');
+  await book.load([{ mint: F.SOL, blockTime: T }]);
+  const p = book.priceOf(F.SOL, T);
+  assert.equal(p.price, 80); assert.equal(p.ageSec, 0);
 });
