@@ -101,6 +101,8 @@ async function run(wallet, depth) {
     trades.sort((a, b) => b.blockTime - a.blockTime);
     status(`Done · ${ok.length} transactions, ${book.calls} CoinGecko calls`, 1);
     render(wallet, trades, skipped, ok.length);
+    // Snapshot of this run's results (used to replay a real report in demo recordings).
+    window.__fillcheck = { wallet, depth, scanned: ok.length, calls: book.calls, at: Date.now(), trades, skipped, info };
     history.replaceState(null, '', `?wallet=${wallet}&depth=${depth}`);
   } catch (e) {
     console.error(e); fail(e.message || String(e));
@@ -270,7 +272,18 @@ $('form').addEventListener('submit', (e) => {
 });
 
 const params = new URLSearchParams(location.search);
-if (params.get('wallet') && BASE58.test(params.get('wallet'))) {
+// Demo recordings: replay a saved snapshot of a real run (served only by the local dev server).
+async function replay(name) {
+  const s = await fetch(`/replay/${encodeURIComponent(name)}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!s) { fail('Replay file not found.'); return; }
+  $('wallet').value = s.wallet; $('depth').value = String(s.depth);
+  info = s.info;
+  status(`Done · ${s.scanned} transactions, ${s.calls} CoinGecko calls`, 1);
+  render(s.wallet, s.trades, s.skipped, s.scanned);
+}
+window.__replay = replay;
+if (params.get('replay')) replay(params.get('replay'));
+else if (params.get('wallet') && BASE58.test(params.get('wallet'))) {
   $('wallet').value = params.get('wallet');
   if (params.get('depth')) $('depth').value = params.get('depth');
   run(params.get('wallet'), Number($('depth').value));

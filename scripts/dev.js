@@ -32,6 +32,10 @@ http.createServer(async (req, res) => {
       const mod = await import(join(root, 'api', `${name}.js`));
       return await mod.default(req, res);
     }
+    if (url.pathname.startsWith('/replay/')) {
+      const f = join(root, 'demo', 'replay', url.pathname.slice(8).replace(/[^\w.-]/g, ''));
+      return send(res, 200, await readFile(f));
+    }
     let p = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
     if (p === '/') p = '/index.html';
     const file = join(root, 'public', p);
