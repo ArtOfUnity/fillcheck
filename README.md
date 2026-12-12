@@ -108,6 +108,8 @@ scripts/dev.js, mock.js                 local server and offline mock
 
 ## Screenshots
 
+Real report for a public trader wallet (`45nB1T8zrZzoj941LkQfCVj1gboasEfz6YzyA5D1jWHJ`, last 100 transactions, captured from the live app on 12 Dec 2026). The demo video replays that same saved run (`demo/replay/trader.json`, open `/?replay=trader` with `npm run dev`) so it does not wait a minute for the public RPC.
+
 | | |
 |---|---|
 | ![Report](docs/screenshots/1-report.png) | ![Breakdown](docs/screenshots/2-breakdown.png) |
