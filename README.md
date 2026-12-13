@@ -11,7 +11,7 @@ more a long-tail memecoin costs you to trade than SOL or USDC.
 Built for the CoinGecko × Superteam **Long Tail** hackathon, Trading & Financial Markets track
 (it is the track's "execution-quality report" idea). Built from scratch from 1 Dec 2026.
 
-**Live app:** https://fillcheck-opal.vercel.app · **Demo video:** `<your video link>`
+**Live app:** https://fillcheck-opal.vercel.app · **Demo video:** https://youtu.be/pa-eKWFw2Ow
 
 ![Report](docs/screenshots/1-report.png)
 
